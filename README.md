@@ -1,5 +1,7 @@
 # expert.wiki
 
+**Website: [expert.wiki](https://expert.wiki/)**
+
 Static site served by GitHub Pages at https://expert.wiki. Each expert page
 summarizes one researcher's published work, lists key findings (one paper
 each), and answers visitor questions from their papers.
