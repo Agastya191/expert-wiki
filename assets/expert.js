@@ -232,8 +232,9 @@
     });
   };
 
-  var showLocal = function (q, lead) {
+  var showLocal = function (q, lead, live) {
     return localSearch(q).then(function (ps) {
+      if (live && !live()) return;
       if (!ps.length) { out.innerHTML = '<p class="note">None of the papers here mention that. Try other words.</p>'; return; }
       // Short written answer: the most relevant sentence from each of the top papers, each cited.
       var seen = {}, parts = [];
@@ -250,9 +251,14 @@
     });
   };
 
+  // Enter and the example buttons can submit again while an answer is loading.
+  // Only the latest question may write to the page, so a slower earlier answer never replaces it.
+  var latest = 0, timer = null;
   form.addEventListener('submit', function (ev) {
     ev.preventDefault();
     var q = qbox.value.trim(); if (!q) return;
+    var my = ++latest, live = function () { return my === latest; };
+    clearInterval(timer);
     btn.disabled = true;
     // Progress with an estimated time, learned from this visitor's previous answers.
     var est = 20; try { est = Math.min(60, Math.max(8, +localStorage.getItem('askSecs') || 20)); } catch (e) {}
@@ -268,15 +274,17 @@
       st.textContent = reading + ' ' + (left > 0 ? 'about ' + left + ' second' + (left === 1 ? '' : 's') + ' left' : 'almost done, taking a little longer than usual');
       bar.style.width = Math.min(95, 100 * (1 - Math.exp(-el / (est * 0.6)))) + '%';
     };
-    tick(); var timer = setInterval(tick, 250);
+    tick(); timer = setInterval(tick, 250);
     var done = function () {
+      if (!live()) return;
       clearInterval(timer); btn.disabled = false;
       if (X.endpoint) { var secs = (Date.now() - t0) / 1000; try { localStorage.setItem('askSecs', String(Math.round((est + secs) / 2))); } catch (e) {} }
     };
-    if (!X.endpoint) { showLocal(q).then(done, done); return; }
+    if (!X.endpoint) { showLocal(q, '', live).then(done, done); return; }
     fetch(X.endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ expert: X.slug, question: q }) })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (d) {
+        if (!live()) return;
         var used = [], idx = {};
         var html = d.blocks.map(function (b) {
           var sup = (b.cites || []).map(function (i) {
@@ -289,7 +297,7 @@
           (used.length ? '<ol class="srcs">' + used.map(function (p, i) { var c = Object.assign({}, p); delete c.quote; return srcItem(c, i); }).join('') + '</ol>' : '') +
           '<p class="note">Read ' + d.sources.length + (X.papers > d.sources.length ? ' of ' + X.papers : '') + ' papers; the answer cites ' + used.length + '. Drawn from published papers, not the researcher\'s personal views. Not medical advice.</p>';
       })
-      .catch(function () { return showLocal(q, 'The answer service is busy, so here is what the most relevant papers say:'); })
+      .catch(function () { if (live()) return showLocal(q, 'The answer service is busy, so here is what the most relevant papers say:', live); })
       .then(done, done);
   });
 })();
