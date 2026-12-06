@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Retrieval eval for the Ask box (issue #89): do everyday-word questions find the same papers as technical ones?
 //
-// Usage: node eval/run.js [--split dev|test|all] [--verbose] [--json out.json]
+// Usage: node eval/run.js [--split dev|test|all] [--verbose] [--json out.json] [--compare before.json]
 //
 // It loads the real retrieval code instead of copying it, so the numbers always reflect what is in the repo:
 //   worker  = narrow() from worker/src/index.js: picks the abstracts Claude reads (the live Ask box)
@@ -18,6 +18,7 @@ const opt = (name, dflt) => { const i = args.indexOf(name); return i >= 0 ? args
 const SPLIT = opt("--split", "all");
 const VERBOSE = args.includes("--verbose");
 const JSON_OUT = opt("--json", null);
+const COMPARE = opt("--compare", null); // a --json file from an earlier run, e.g. before a retrieval change
 
 // ---- Load the real retrieval functions -------------------------------------------------------
 
@@ -111,6 +112,21 @@ async function main() {
     console.log("\nPer question (worker recall@40 / local recall@5 / local MRR):");
     for (const r of rows)
       console.log(`  ${r.id.padEnd(7)} ${r.style.padEnd(9)} ${f(r.worker_recall40)} ${f(r.local_recall5)} ${f(r.local_mrr)}  ${r.q}`);
+  }
+  if (COMPARE) {
+    // Averages over a few pairs can hide one pair getting much worse, so count each question's change too.
+    const before = new Map(JSON.parse(fs.readFileSync(COMPARE, "utf8")).rows.map((r) => [`${r.id}|${r.style}`, r]));
+    const matched = rows.filter((r) => before.has(`${r.id}|${r.style}`));
+    if (!matched.length) throw new Error(`No questions in ${COMPARE} match this run (check --split)`);
+    console.log(`\nCHANGE vs ${path.basename(COMPARE)}  (${matched.length} questions; better / same / worse)`);
+    for (const [k, name] of METRICS)
+      for (const style of ["technical", "everyday"]) {
+        const d = matched.filter((r) => r.style === style).map((r) => ({ r, b: before.get(`${r.id}|${r.style}`)[k] }));
+        const better = d.filter((x) => x.r[k] > x.b + 1e-9).length;
+        const worse = d.filter((x) => x.r[k] < x.b - 1e-9);
+        const list = worse.map((x) => `${x.r.id} ${f(x.b)}->${f(x.r[k])}`).join(", ");
+        console.log(`  ${name.padEnd(20)} ${style.padEnd(9)} ${String(better).padStart(3)} / ${String(d.length - better - worse.length).padStart(3)} / ${String(worse.length).padStart(3)}${list ? "   worse: " + list : ""}`);
+      }
   }
   if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify({ split: SPLIT, overall, byExpert, rows }, null, 1));
 }

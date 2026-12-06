@@ -11,6 +11,13 @@ node eval/run.js --verbose           # per-question scores
 node eval/run.js --json out.json     # machine-readable results
 ```
 
+To check a retrieval change, save a run first and compare against it. Averages over a few pairs can hide one question getting much worse, so this also counts how many questions got better, stayed the same or got worse:
+
+```sh
+node eval/run.js --split test --json before.json   # on main
+node eval/run.js --split test --compare before.json   # on your branch
+```
+
 ## What it measures
 
 `run.js` loads the real retrieval code from the repo rather than a copy, so it scores whatever is checked in:
